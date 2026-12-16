@@ -1271,7 +1271,8 @@
               <p>It does not say what the bad thing is, who it happens to, or whose money it is.</p>
               <p className="small">Your hunger decreases over time, so make sure to feed yourself.</p>
               <p className="small">You can increase your ethics by donating and doing good deeds.</p>
-              <p className="small"> The goal of the game is to save $1500 to rent a room. The button needs 2 seconds to recharge after each press.</p>
+              <p className="small">The goal of the game is to save $1500 to rent a room. The button needs 2 seconds to recharge after each press.</p>
+              <p className="small">If your ethics score drops below 50, you may face more severe consequences from the button</p>
               <button className="btn" onClick={start}>Begin</button>
             </main>
           );
@@ -1312,7 +1313,7 @@
               {/* Countdown to the next moral choice so players know when one is coming */}
               <div className="stat">{g.enc ? "Choice open" : "Next choice in"}<b>{g.enc ? "now" : untilChoice + "s"}</b><div className="bar"><i style={{ width: (g.enc ? 100 : ((g.time % ENC_EVERY) / ENC_EVERY) * 100) + "%" }} /></div></div>
             </div>
-            <p className="small">Every {ENC_EVERY} seconds a moral choice appears: help someone or look away. Each choice can change your cash, health, hunger and ethics score.</p>
+            <p className="small">Every {ENC_EVERY} seconds a moral choice appears: you can either help them or do nothing. Each choice can change your cash, health, hunger and ethics score.</p>
             <div className="play">
               <section>
                 {/* key={g.key} restarts the animations on every press */}
