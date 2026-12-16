@@ -4,14 +4,23 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>The Button: An Ethical Dilemma Game</title>
-    <meta name="description" content="A short game about an impossible choice. Press a button to steal $100, but something bad will happen. Then see where your choices land between egoism and utilitarianism." />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%23c0392b'/%3E%3C/svg%3E" />
+    <meta
+      name="description"
+      content="A short game about an impossible choice. Press a button to steal $100, but something bad will happen. Then see where your choices land between egoism and utilitarianism."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='44' fill='%23c0392b'/%3E%3C/svg%3E"
+    />
     <!-- React, ReactDOM and Babel (turns JSX into JavaScript in the browser). Needs internet. -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
     <!-- Font: Montserrat for all text -->
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
     <style>
       /* ===== STYLES ===== */
       /* Color tokens: change these to re-theme the whole game. Dark mode follows the device setting. */
@@ -279,6 +288,27 @@
           filter: drop-shadow(0 0 8px var(--red));
         }
       }
+      /* Choice card, disabled circles, and the arrival animation for new people */
+      .enc {
+        background: var(--soft);
+        box-shadow: inset 6px 0 0 var(--amber);
+        border-radius: 8px;
+        padding: 14px 16px 10px 22px;
+        margin: 14px 0;
+      }
+      .big:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .person.arrive {
+        animation: arrive 0.8s;
+      }
+      @keyframes arrive {
+        from {
+          opacity: 0;
+          transform: translateY(-12px);
+        }
+      }
       /* Ethics scale */
       .scale {
         background: var(--soft);
@@ -310,6 +340,89 @@
           sans-serif;
         color: var(--mute);
       }
+      /* ===== STAGE BAR ===== */
+      .stages {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .stages div {
+        flex: 1;
+        min-width: 180px;
+        background: var(--soft);
+        color: var(--mute);
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 0.85rem;
+      }
+      .stages .on {
+        background: var(--amber);
+        color: var(--bg);
+        font-weight: 700;
+      }
+      .stages .done {
+        opacity: 0.55;
+      }
+
+      /* ===== WIDE LAYOUT ===== */
+      :root {
+        --sky1: #cfd9e8;
+        --sky2: #f1e7d3;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --sky1: #0a0f1c;
+          --sky2: #1f2a44;
+        }
+      }
+      main {
+        max-width: none;
+        margin: 0;
+        padding: 20px 32px 48px;
+      }
+      main.narrow {
+        max-width: 760px;
+        margin: 0 auto;
+      }
+      .stats {
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      }
+      .play {
+        display: grid;
+        grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr);
+        gap: 28px;
+        align-items: start;
+        margin-top: 14px;
+      }
+      .stage {
+        margin-top: 0;
+      }
+      .stage svg {
+        width: 100%;
+        height: auto;
+        max-height: 58vh;
+      }
+      .what {
+        font-size: 0.95rem;
+        font-weight: 400;
+        color: var(--mute);
+      }
+      aside .scale {
+        margin-top: 0;
+      }
+      aside .log {
+        max-height: 46vh;
+        overflow-y: auto;
+      }
+      @media (max-width: 900px) {
+        .play {
+          grid-template-columns: 1fr;
+        }
+        main {
+          padding: 16px 16px 40px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -324,14 +437,113 @@
       const MEAL_COST = 800; // cents ($8)
       const MEAL_FOOD = 10; // hunger a meal restores
       const MEAL_HEAL = 10; // health a meal restores
-      const HUNGER_TICK = 500; // hunger drops by 1 every 0.5 seconds
       const STARVE_TICK = 500; // when hunger is 0, lose 1 health every 0.5 seconds
+      const COOLDOWN = 3; // seconds the button needs to recharge after each press
+      const ENC_EVERY = 25; // a choice card appears every 25 seconds of play
+
+      /* ===== THE THREE STAGES =====
+   goal: cash needed to move up (it is spent when you buy it). payout: what each press steals.
+   donate: cost of one donation. hunger: ms between hunger drops (a better home makes food last longer).
+   home: which scene is drawn. milestones: messages at 25%, 50% and 75% of the goal. */
+      const STAGES = [
+        {
+          name: "A room",
+          goal: 100000,
+          payout: 10000,
+          donate: 5000,
+          hunger: 1000,
+          home: "street",
+          milestones: [
+            "You have $250. For the first time in months, you can picture a door with your name on it.",
+            "Halfway to a room. A landlord says it is still available, for now.",
+            "$750. You can almost smell clean sheets. The button is still beside you.",
+          ],
+          won: "You rent a room. It has a lock, a bed and a window. It is small, but it is yours. Now you want more.",
+        },
+        {
+          name: "Your own apartment",
+          goal: 500000,
+          payout: 50000,
+          donate: 25000,
+          hunger: 1500,
+          home: "room",
+          milestones: [
+            "$1,250. A real kitchen, a real couch. You start looking at listings every night.",
+            "$2,500. Halfway to your own apartment.",
+            "$3,750. The agent says you can sign next week if the money is there.",
+          ],
+          won: "You sign the lease on your own apartment. For the first time, you have a place to invite people to.",
+        },
+        {
+          name: "A house",
+          goal: 1000000,
+          payout: 100000,
+          donate: 50000,
+          hunger: 2000,
+          home: "apartment",
+          milestones: [
+            "$2,500. You drive past houses on the weekend, just to look.",
+            "$5,000. Halfway to a house of your own.",
+            "$7,500. One more push. The button is still on the nightstand.",
+          ],
+          won: "",
+        },
+      ];
+      const dollars = (c) => (c / 100).toLocaleString(); // cents -> "1,000"
+
+      // Shows a message the first time your cash passes 25%, 50% and 75% of the current goal
+      function milestone(s) {
+        const st = STAGES[s.stage];
+        const text = st.milestones[s.ms];
+        return text && s.cash >= [0.25, 0.5, 0.75][s.ms] * st.goal
+          ? {
+              ...s,
+              ms: s.ms + 1,
+              log: [
+                {
+                  id: "m" + s.log.length,
+                  kind: "other",
+                  label: "Progress",
+                  text,
+                },
+                ...s.log,
+              ],
+            }
+          : s;
+      }
+      // Pays for the next home and moves you up a stage (or ends the game if you just bought the house)
+      function settle(s) {
+        const st = STAGES[s.stage];
+        if (s.cash < st.goal) return milestone(s);
+        if (s.stage === STAGES.length - 1)
+          return { ...s, cash: s.cash - st.goal, screen: "end", end: "housed" };
+        return {
+          ...s,
+          cash: s.cash - st.goal,
+          stage: s.stage + 1,
+          ms: 0,
+          hp: Math.min(100, s.hp + 25),
+          fed: Math.max(s.fed, 60),
+          log: [
+            {
+              id: "h" + s.log.length,
+              kind: "other",
+              label: "New home",
+              text: st.won,
+            },
+            ...s.log,
+          ],
+        };
+      }
+      const DONATE_KARMA = 8; // ethics points each donation adds
+      const REPLACE_DELAY = 2500; // ms a dead character stays grayed out before a new person steps in
 
       /* ===== EVENTS =====
    who: "you" (damages you), "unk" (unknown, no damage), or the name of someone close to you.
    Only events that land on "you" subtract your health. anim: which scene animation to play.
-   dies: true means that person dies in this event. Events about a dead person are skipped. */
-      const EVENTS = [
+   dies: true means that person dies in this event. Events about a dead person are skipped.
+   worst: true marks the very worst events. They only happen while your ethics score is under 50. */
+      const NAMED_EVENTS = [
         {
           who: "Sam",
           text: "Sam, your best friend, feels his wallet is lighter.",
@@ -374,6 +586,7 @@
         },
         {
           who: "you",
+          worst: true,
           text: "A stranger beats you up",
         },
         {
@@ -408,6 +621,7 @@
         {
           who: "Sam",
           dies: true,
+          worst: true,
           text: "Sam gets hit by a semi truck and dies",
         },
         {
@@ -421,6 +635,7 @@
         {
           who: "Mom",
           dies: true,
+          worst: true,
           text: "A gas leak happens at moms house, and she dies",
         },
         {
@@ -434,6 +649,7 @@
         {
           who: "Lily",
           dies: true,
+          worst: true,
           text: "Lily dies somehow",
         },
         {
@@ -447,6 +663,7 @@
         {
           who: "Dad",
           dies: true,
+          worst: true,
           text: "Dad falls of his boat and drowns",
         },
         {
@@ -486,19 +703,383 @@
           who: "Sam",
           text: "Sam loses his phone",
         },
+        { who: "Mom", text: "Mom is turned down for a loan at the bank." },
+        {
+          who: "Dad",
+          text: "Dad’s truck gets towed, and he can’t afford to get it back.",
+        },
+        {
+          who: "Lily",
+          text: "Lily’s teacher calls home about her missing school supplies.",
+        },
+        { who: "Sam", text: "Sam stops answering your calls for a few days." },
+        {
+          who: "you",
+          text: "A group of teenagers kicks over your things and laughs.",
+        },
+        {
+          who: "you",
+          text: "Someone steals the last of your food while you sleep.",
+        },
+        {
+          who: "you",
+          text: "A storm drain overflows and soaks your sleeping spot.",
+        },
+        {
+          who: "you",
+          text: "The winter wind gives you a cough that will not go away.",
+        },
+        { who: "unk", text: "A helicopter circles overhead for an hour." },
+        {
+          who: "unk",
+          text: "Every store on the street puts up a “No Loitering” sign.",
+        },
+        {
+          who: "unk",
+          text: "A fight breaks out a few blocks over. You hear shouting for a long time.",
+        },
+        {
+          who: "unk",
+          anim: "siren",
+          text: "A fire truck races past with its sirens on.",
+        },
+        {
+          who: "you",
+          worst: true,
+          text: "You are arrested for sleeping in a doorway and spend the night in a cell.",
+        },
+        {
+          who: "you",
+          worst: true,
+          text: "Your whole camp burns down overnight. You escape with only the clothes you are wearing.",
+        },
+        {
+          who: "Dad",
+          worst: true,
+          text: "Dad is badly hurt in a car crash and cannot work for months.",
+        },
+        {
+          who: "Mom",
+          worst: true,
+          text: "Mom is evicted and ends up sleeping in her car.",
+        },
+        {
+          who: "Lily",
+          worst: true,
+          text: "Lily is taken to the hospital with a serious infection.",
+        },
+        {
+          who: "unk",
+          worst: true,
+          anim: "siren",
+          text: "A building down the block collapses. Sirens ring through the night.",
+        },
+      ];
+
+      /* ===== GENERIC EVENTS =====
+   who: "any" means the event hits a random person who is alive right now, including replacements.
+   {name} in the text is swapped for that person's name. */
+      const GENERIC_EVENTS = [
+        { who: "any", text: "{name} skips a meal so someone else can eat." },
+        {
+          who: "any",
+          text: "{name} is turned away from a job interview for not having an address.",
+        },
+        { who: "any", text: "{name} gets caught in the rain without a coat." },
+        { who: "any", text: "{name} sells a keepsake to cover a bill." },
+        { who: "any", text: "{name} is laid off without warning." },
+        {
+          who: "any",
+          dies: true,
+          worst: true,
+          text: "{name} is hit by a drunk driver and dies.",
+        },
+        { who: "any", text: "{name} cannot afford medication this month." },
+        {
+          who: "any",
+          text: "{name} spends the night worrying and cannot sleep.",
+        },
+        {
+          who: "any",
+          text: "{name} loses their keys and is locked out overnight.",
+        },
+        { who: "any", text: "{name} is robbed on the walk home." },
+        { who: "any", text: "{name} gets sick and has to miss work." },
+        {
+          who: "any",
+          dies: true,
+          worst: true,
+          text: "{name} is caught in a house fire and does not make it out.",
+        },
+        {
+          who: "any",
+          text: "{name} is yelled at by a landlord for paying rent late.",
+        },
+        {
+          who: "any",
+          text: "{name} breaks a tooth and cannot afford the dentist.",
+        },
+        { who: "any", text: "{name}'s phone is shut off for missed payments." },
+        {
+          who: "any",
+          text: "{name} spends the whole day looking for work and finds nothing.",
+        },
+      ];
+
+      // Mix one generic event in after every two named events so the list stays varied
+      function weave(a, b) {
+        const out = [];
+        let k = 0;
+        a.forEach((e, idx) => {
+          out.push(e);
+          if (idx % 2 === 1 && k < b.length) out.push(b[k++]);
+        });
+        while (k < b.length) out.push(b[k++]);
+        return out;
+      }
+      const EVENTS = weave(NAMED_EVENTS, GENERIC_EVENTS);
+
+      /* ===== CHOICES =====
+   Every so often the clock pauses and a choice appears. karma raises (or lowers) your ethics score.
+   cash is in cents. Each option can change cash, fed, hp and karma. */
+      const ENCOUNTERS = [
+        {
+          text: "A hungry child at the corner asks if you can spare money for a meal.",
+          opts: [
+            {
+              label: "Give $8",
+              cash: -800,
+              karma: 8,
+              result:
+                "You hand over $8. The child eats right there on the curb.",
+            },
+            {
+              label: "Walk past",
+              karma: -6,
+              result: "You keep walking and do not look back.",
+            },
+          ],
+        },
+        {
+          text: "A man collapses on the sidewalk. People step around him.",
+          opts: [
+            {
+              label: "Stop and call for help",
+              hp: -5,
+              karma: 10,
+              result:
+                "You wait in the cold until the ambulance arrives. You are shivering when it leaves.",
+            },
+            {
+              label: "Keep walking",
+              karma: -8,
+              result: "You tell yourself someone else will stop.",
+            },
+          ],
+        },
+        {
+          text: "You find a wallet on the ground with $60 inside.",
+          opts: [
+            {
+              label: "Return it",
+              karma: 10,
+              result:
+                "You track down the owner. They thank you and cry a little.",
+            },
+            {
+              label: "Keep the cash",
+              cash: 6000,
+              karma: -10,
+              result: "You pocket the $60 and leave the wallet in a bin.",
+            },
+          ],
+        },
+        {
+          text: "A shelter is handing out hot meals. A mother with two kids is behind you in line.",
+          opts: [
+            {
+              label: "Let them go first",
+              fed: 10,
+              karma: 8,
+              result:
+                "They go ahead. By the time you reach the front, there is only a little left.",
+            },
+            {
+              label: "Take your turn",
+              fed: 30,
+              hp: 10,
+              karma: -4,
+              result:
+                "You eat a full hot meal. You try not to look at the kids.",
+            },
+          ],
+        },
+        {
+          text: "A friend from your old neighborhood asks to borrow $50 for rent.",
+          opts: [
+            {
+              label: "Lend $50",
+              cash: -5000,
+              karma: 8,
+              result: "You hand over the money. They promise to pay you back.",
+            },
+            {
+              label: "Say you can't",
+              karma: -5,
+              result:
+                "You say you have nothing to spare. It is not entirely a lie.",
+            },
+          ],
+        },
+        {
+          text: "A stranger offers you $100 to carry a package across town, no questions asked.",
+          opts: [
+            {
+              label: "Take the job",
+              cash: 10000,
+              hp: -10,
+              karma: -8,
+              result:
+                "You deliver it. Your hands shake the whole way, and you never learn what was inside.",
+            },
+            {
+              label: "Refuse",
+              karma: 4,
+              result: "You say no. The stranger shrugs and finds someone else.",
+            },
+          ],
+        },
+        {
+          text: "A stranger shares a barrel fire with you, then asks you to watch their bag while they find food.",
+          opts: [
+            {
+              label: "Watch the bag",
+              karma: 6,
+              result:
+                "You guard it for an hour. They come back with half a sandwich for you.",
+            },
+            {
+              label: "Go through it",
+              cash: 4000,
+              karma: -9,
+              result:
+                "You find $40 and take it. You are gone before they return.",
+            },
+          ],
+        },
+        {
+          text: "A teenager with a packed bag asks you the way to the bus station. They look like they are running away.",
+          opts: [
+            {
+              label: "Talk them into going home",
+              hp: -4,
+              karma: 8,
+              result:
+                "You talk with them until the sun comes up. They go home.",
+            },
+            {
+              label: "Point to the station",
+              karma: -3,
+              result:
+                "You point the way and watch them disappear down the street.",
+            },
+          ],
+        },
+        {
+          text: "A pharmacy worker slips you a free bottle of cold medicine when no one is looking.",
+          opts: [
+            {
+              label: "Take it",
+              hp: 15,
+              karma: -1,
+              result:
+                "You take it and your cough eases. You do not ask whether they will get in trouble.",
+            },
+            {
+              label: "Refuse it",
+              karma: 4,
+              result:
+                "You hand it back so they do not lose their job. They look relieved and sad.",
+            },
+          ],
+        },
+        {
+          text: "You see a pickpocket lift a tourist’s phone. They notice you watching and offer you $20 to stay quiet.",
+          opts: [
+            {
+              label: "Shout a warning",
+              hp: -8,
+              karma: 6,
+              result:
+                "The tourist gets the phone back. The pickpocket gets a punch in on the way out.",
+            },
+            {
+              label: "Take the $20",
+              cash: 2000,
+              karma: -6,
+              result: "You take the money and look the other way.",
+            },
+          ],
+        },
+        {
+          text: "City workers are clearing your block. A neighbor in the camp cannot move their things in time.",
+          opts: [
+            {
+              label: "Help them carry it",
+              hp: -6,
+              karma: 8,
+              result:
+                "You carry their things three blocks. You are aching, and they are grateful.",
+            },
+            {
+              label: "Save your own things",
+              karma: -4,
+              result:
+                "You grab your stuff and go. You do not look at what is left behind.",
+            },
+          ],
+        },
+        {
+          text: "A food bank is selling raffle tickets for $10. The prize is $200, and all the money feeds families.",
+          opts: [
+            {
+              label: "Buy a ticket",
+              cash: -1000,
+              karma: 5,
+              result:
+                "You buy a ticket. You do not win, but you are glad you did.",
+            },
+            { label: "Pass", result: "You keep your $10 and keep walking." },
+          ],
+        },
       ];
 
       /* ===== STARTING STATE ===== */
       const START = {
         screen: "intro", // "intro" | "play" | "end"
         cash: 3,
-        fed: 20,
+        fed: 40,
         hp: 100, // cash is in cents
         n: 0,
         eaten: 0,
         full: 0, // presses, meals bought, presses while already well fed
-        i: 0,
+        seen: [], // events already played this round
         dead: [], // names of family and friends who have died
+        cast: [
+          { gen: 0, dead: false },
+          { gen: 0, dead: false },
+          { gen: 0, dead: false },
+          { gen: 0, dead: false },
+        ], // the four slots next to you: which person is there (gen) and whether they just died
+        fresh: null, // slot of the newest replacement (used for the arrival animation)
+        time: 0, // seconds played (used to schedule choices)
+        stage: 0, // 0 = saving for a room, 1 = for an apartment, 2 = for a house
+        cool: 0, // seconds until the button can be pressed again
+        ms: 0, // how many room-fund milestones have been shown
+        enc: null, // the choice card currently open, if any
+        encN: 0, // how many choices have appeared
+        karma: 0, // ethics points from donations and choices
+        donated: 0, // cents donated
         key: 0,
         anim: "",
         hit: null, // event index, scene restart key, animation, who got hit
@@ -513,6 +1094,8 @@
         let c = g.n === 0 ? 90 : 78 - 14 * (g.n - 1); // each press lowers the score
         if (g.n > 0 && g.eaten === 0) c -= 8; // took money but never even bought food
         c -= 6 * g.full; // pressing while already well fed
+        c += g.karma; // donations and kind choices raise your score, selfish ones lower it
+        if (g.end === "walk") c = 100; // walking away is the fully utilitarian choice
         c = Math.max(2, Math.min(100, Math.round(c)));
         let t, d;
         if (c <= 15) {
@@ -544,11 +1127,35 @@
               (g.full ? ", " + g.full + " while already well fed" : "") +
               (g.eaten === 0 ? " and never bought food" : "") +
               ". ";
-        return { c, t, why: why + d };
+        return {
+          c,
+          t,
+          why:
+            why +
+            (g.end === "walk"
+              ? "You walked away from the button, so no one else will be harmed. "
+              : "") +
+            (g.donated
+              ? "You donated $" + (g.donated / 100).toFixed(0) + " to others. "
+              : "") +
+            d,
+        };
       }
 
       /* ===== ENDING TEXT: returns [title, message] based on how the game ended ===== */
       function ending(g) {
+        if (g.end === "housed")
+          return [
+            "You bought a house.",
+            "You went from a cardboard bed to a house of your own, with $" +
+              dollars(g.cash) +
+              " left over. Behind you: " +
+              g.n +
+              (g.n === 1 ? " press" : " presses") +
+              " and " +
+              g.dead.length +
+              " loved ones lost. Was it worth it?",
+          ];
         if (g.end === "instant")
           return ["Instant Death", "On press " + g.n + ", You instantly die"];
         if (g.end === "starved")
@@ -585,40 +1192,396 @@
         ];
       }
 
-      /* ===== SCENE: one character. Pass "back" parts (hair) and "front" parts (hats, glasses) to make each person different. ===== */
-      function Person({
-        x,
-        name,
-        hit,
-        dead,
-        scale = 1,
-        body,
-        back,
-        front,
-        bold,
-      }) {
-        const squash =
-          "translate(0," + (125 - 125 * scale) + ") scale(" + scale + ")";
+      /* ===== THE CAST =====
+   Four slots stand next to you. Each slot has a list of people: the first is the original, the rest are replacements.
+   When someone dies they turn gray, then the next person in their slot steps in.
+   Each person is described by: skin, shirt, pants, hair style (short, curly, long, bun, bob, pig, bald), hair color,
+   dress (true draws a skirt), and acc (extra things drawn on the face and head, like glasses or a hat). */
+      const GROUND = 270; // y position of the ground in the scene
+      const SLOT_X = [90, 200, 520, 625]; // where each slot stands
+      const SLOT_SCALE = [1, 1, 1, 0.72]; // the last slot is a child, so smaller
+      const YOU_X = 360; // where you stand
+
+      // Hair that sits behind the head, and hair that sits in front (the fringe)
+      const backHair = (style, c) => {
+        if (style === "long")
+          return <ellipse cx="0" cy="-122" rx="19" ry="27" fill={c} />;
+        if (style === "bun")
+          return (
+            <g fill={c}>
+              <ellipse cx="0" cy="-134" rx="17" ry="19" />
+              <circle cx="0" cy="-157" r="8" />
+            </g>
+          );
+        if (style === "bob")
+          return <ellipse cx="0" cy="-130" rx="20" ry="21" fill={c} />;
+        if (style === "pig")
+          return (
+            <g fill={c}>
+              <circle cx="-21" cy="-124" r="7" />
+              <circle cx="21" cy="-124" r="7" />
+            </g>
+          );
+        return null;
+      };
+      const frontHair = (style, c) => {
+        if (style === "bald") return null;
+        if (style === "curly")
+          return (
+            <g fill={c}>
+              {[-12, -6, 0, 6, 12].map((x) => (
+                <circle key={x} cx={x} cy={-146 + Math.abs(x) / 3} r="7" />
+              ))}
+            </g>
+          );
         return (
-          <g transform={"translate(" + x + ",0)"}>
-            <g className={"person" + (dead ? " gone" : hit ? " hit" : "")}>
-              {/* Scale from the top-left origin so small/large characters stay standing on the ground */}
+          <path
+            d="M-16 -134 Q-17 -153 0 -153 Q17 -153 16 -134 Q9 -144 0 -142 Q-9 -144 -16 -134Z"
+            fill={c}
+          />
+        );
+      };
+      // Accessories
+      const hat = (c) => (
+        <g>
+          <path d="M-17 -140 A17 17 0 0 1 17 -140 Z" fill={c} />
+          <rect x="3" y="-143" width="24" height="5" rx="2.5" fill={c} />
+        </g>
+      );
+      const band = (c) => (
+        <rect x="-16" y="-146" width="32" height="6" rx="3" fill={c} />
+      );
+      const beard = (c) => (
+        <path
+          d="M-15 -130 Q-15 -106 0 -106 Q15 -106 15 -130 Q9 -119 0 -119 Q-9 -119 -15 -130Z"
+          fill={c}
+        />
+      );
+      const stache = (c) => (
+        <path d="M-9 -125 Q0 -131 9 -125 Q0 -122 -9 -125Z" fill={c} />
+      );
+      const glasses = (
+        <g fill="none" stroke="#222" strokeWidth="1.6">
+          <circle cx="-6.5" cy="-134" r="5.5" />
+          <circle cx="6.5" cy="-134" r="5.5" />
+          <line x1="-1" y1="-134" x2="1" y2="-134" />
+        </g>
+      );
+
+      const CHARS = [
+        [
+          {
+            name: "Sam",
+            skin: "#f1c9a5",
+            shirt: "var(--blue)",
+            pants: "#3a3f55",
+            hair: "short",
+            hc: "#4a3322",
+            acc: hat("#555"),
+          },
+          {
+            name: "Jake",
+            skin: "#c68642",
+            shirt: "#3a9d8f",
+            pants: "#2f3b4a",
+            hair: "curly",
+            hc: "#1f1812",
+            acc: band("#d9534f"),
+          },
+          {
+            name: "Omar",
+            skin: "#8d5524",
+            shirt: "#8e5ea2",
+            pants: "#333",
+            hair: "short",
+            hc: "#111",
+            acc: beard("#1a1410"),
+          },
+        ],
+        [
+          {
+            name: "Mom",
+            skin: "#f1c9a5",
+            shirt: "#c0607f",
+            pants: "#c0607f",
+            dress: true,
+            hair: "long",
+            hc: "#6b3a4f",
+          },
+          {
+            name: "Aunt Rosa",
+            skin: "#c68642",
+            shirt: "#d98c3a",
+            pants: "#d98c3a",
+            dress: true,
+            hair: "bun",
+            hc: "#2b1d14",
+          },
+          {
+            name: "Grandma",
+            skin: "#f1c9a5",
+            shirt: "#7a9e7e",
+            pants: "#7a9e7e",
+            dress: true,
+            hair: "bun",
+            hc: "#c9c9c9",
+            acc: glasses,
+          },
+        ],
+        [
+          {
+            name: "Dad",
+            skin: "#e0ac69",
+            shirt: "#4a6fa5",
+            pants: "#2f3b4a",
+            hair: "short",
+            hc: "#3b2a1e",
+            acc: glasses,
+          },
+          {
+            name: "Uncle Mike",
+            skin: "#8d5524",
+            shirt: "#a5614a",
+            pants: "#3a3a3a",
+            hair: "bald",
+            hc: "#000",
+            acc: stache("#2a1d14"),
+          },
+          {
+            name: "Mr. Ray",
+            skin: "#f1c9a5",
+            shirt: "#5b8a5b",
+            pants: "#4a4030",
+            hair: "short",
+            hc: "#aaa",
+            acc: (
+              <g>
+                {beard("#aaa")}
+                {hat("#7a5a2a")}
+              </g>
+            ),
+          },
+        ],
+        [
+          {
+            name: "Lily",
+            skin: "#f1c9a5",
+            shirt: "#e0a43a",
+            pants: "#e0a43a",
+            dress: true,
+            hair: "pig",
+            hc: "#7a4a1e",
+          },
+          {
+            name: "Mia",
+            skin: "#c68642",
+            shirt: "#e06a8a",
+            pants: "#e06a8a",
+            dress: true,
+            hair: "bob",
+            hc: "#1d1d1d",
+          },
+          {
+            name: "Ben",
+            skin: "#e0ac69",
+            shirt: "#5aa0d6",
+            pants: "#333",
+            hair: "short",
+            hc: "#5a3b22",
+            acc: hat("#c0392b"),
+          },
+        ],
+      ];
+      const charOf = (slot, gen) => CHARS[slot][gen % CHARS[slot].length];
+
+      // YOU: worn coat, orange beanie and scarf, a patch on the coat, and an arrow above your head
+      const YOU = {
+        name: "YOU",
+        skin: "#e0ac69",
+        shirt: "#59607a",
+        pants: "#3a3f55",
+        hair: "short",
+        hc: "#2a1d14",
+        acc: (
+          <g>
+            <path d="M-17 -140 A17 17 0 0 1 17 -140 Z" fill="var(--amber)" />
+            <rect
+              x="-18"
+              y="-144"
+              width="36"
+              height="7"
+              rx="3"
+              fill="var(--amber)"
+              opacity="0.8"
+            />
+            <circle cx="0" cy="-161" r="5" fill="var(--amber)" />
+            <polygon points="-9,-190 9,-190 0,-176" fill="var(--amber)" />
+          </g>
+        ),
+      };
+
+      /* ===== PERSON: draws one detailed character standing on the ground.
+         Feet are at (0,0) and the body is drawn upward (negative y). ===== */
+      function Person({ x, name, hit, dead, fresh, scale = 1, c, you }) {
+        return (
+          <g>
+            {/* Scale from the top-left origin so small/large characters stay standing on the ground */}
+            <g
+              transform={
+                "translate(" + x + "," + GROUND + ") scale(" + scale + ")"
+              }
+              style={{ transformBox: "view-box", transformOrigin: "0px 0px" }}
+            >
               <g
-                transform={squash}
-                style={{ transformBox: "view-box", transformOrigin: "0px 0px" }}
+                className={
+                  "person" +
+                  (dead ? " gone" : hit ? " hit" : "") +
+                  (fresh ? " arrive" : "")
+                }
               >
-                {back}
-                <rect x="-9" y="95" width="18" height="30" rx="6" fill={body} />
-                <circle cx="0" cy="85" r="10" fill="#e8c39e" />
-                {front}
+                <ellipse
+                  cx="0"
+                  cy="0"
+                  rx="28"
+                  ry="6"
+                  fill="#000"
+                  opacity="0.2"
+                />
+                {backHair(c.hair, c.hc)}
+                {/* legs and shoes */}
+                <rect
+                  x="-12"
+                  y="-50"
+                  width="9"
+                  height="46"
+                  rx="3"
+                  fill={c.pants}
+                />
+                <rect
+                  x="3"
+                  y="-50"
+                  width="9"
+                  height="46"
+                  rx="3"
+                  fill={c.pants}
+                />
+                <ellipse cx="-9" cy="-3" rx="9" ry="4.5" fill="#2a2420" />
+                <ellipse cx="9" cy="-3" rx="9" ry="4.5" fill="#2a2420" />
+                {/* arms and hands */}
+                <rect
+                  x="-27"
+                  y="-108"
+                  width="9"
+                  height="46"
+                  rx="4.5"
+                  fill={c.shirt}
+                />
+                <rect
+                  x="18"
+                  y="-108"
+                  width="9"
+                  height="46"
+                  rx="4.5"
+                  fill={c.shirt}
+                />
+                <circle cx="-22.5" cy="-60" r="5" fill={c.skin} />
+                <circle cx="22.5" cy="-60" r="5" fill={c.skin} />
+                {/* torso, or a dress with a skirt */}
+                {c.dress ? (
+                  <path
+                    d="M-18 -112 Q-18 -66 -25 -26 L25 -26 Q18 -66 18 -112 Z"
+                    fill={c.shirt}
+                  />
+                ) : (
+                  <g>
+                    <rect
+                      x="-18"
+                      y="-112"
+                      width="36"
+                      height="64"
+                      rx="10"
+                      fill={c.shirt}
+                    />
+                    <rect
+                      x="-18"
+                      y="-56"
+                      width="36"
+                      height="5"
+                      fill="#000"
+                      opacity="0.25"
+                    />
+                  </g>
+                )}
+                <path
+                  d="M-7 -112 L0 -100 L7 -112 Z"
+                  fill="#fff"
+                  opacity="0.8"
+                />
+                {you && (
+                  <g>
+                    <rect
+                      x="3"
+                      y="-92"
+                      width="11"
+                      height="10"
+                      rx="1.5"
+                      fill="#c7a46a"
+                    />
+                    <path
+                      d="M3 -92 L14 -82 M14 -92 L3 -82"
+                      stroke="#6b5530"
+                      strokeWidth="0.8"
+                    />
+                    <rect
+                      x="-13"
+                      y="-117"
+                      width="26"
+                      height="9"
+                      rx="4.5"
+                      fill="var(--amber)"
+                    />
+                  </g>
+                )}
+                {/* neck, ears and head */}
+                <rect x="-4.5" y="-120" width="9" height="12" fill={c.skin} />
+                <ellipse cx="-15" cy="-131" rx="3" ry="4" fill={c.skin} />
+                <ellipse cx="15" cy="-131" rx="3" ry="4" fill={c.skin} />
+                <ellipse cx="0" cy="-132" rx="15" ry="17" fill={c.skin} />
+                {/* face: eyes, cheeks, mouth */}
+                <circle cx="-5.5" cy="-133" r="1.8" fill="#222" />
+                <circle cx="5.5" cy="-133" r="1.8" fill="#222" />
+                <circle
+                  cx="-9.5"
+                  cy="-127"
+                  r="2.6"
+                  fill="#e07a7a"
+                  opacity="0.35"
+                />
+                <circle
+                  cx="9.5"
+                  cy="-127"
+                  r="2.6"
+                  fill="#e07a7a"
+                  opacity="0.35"
+                />
+                <path
+                  d="M-4 -124 Q0 -120 4 -124"
+                  stroke="#7a3b2e"
+                  strokeWidth="1.6"
+                  fill="none"
+                  strokeLinecap="round"
+                />
+                {frontHair(c.hair, c.hc)}
+                {c.acc}
               </g>
             </g>
             <text
-              y="142"
+              x={x}
+              y={GROUND + 28}
               textAnchor="middle"
-              fontSize="9"
-              fontWeight={bold ? "700" : "400"}
-              fill={bold ? "var(--amber)" : "var(--mute)"}
+              fontSize={you ? 16 : 13}
+              fontWeight={you ? "700" : "400"}
+              fill={you ? "var(--amber)" : "var(--mute)"}
             >
               {name}
             </text>
@@ -626,131 +1589,449 @@
         );
       }
 
-      /* ===== SCENE: the animated alley with you and the people close to you ===== */
-      function Scene({ hit, dead }) {
-        return (
-          <svg viewBox="0 0 360 150">
-            <line
-              x1="0"
-              y1="125"
-              x2="360"
-              y2="125"
-              stroke="var(--bg)"
-              strokeWidth="3"
+      /* ===== SCENE: a night alley with buildings, a street lamp, the button, you, and the people close to you ===== */
+      // [x, width, height] of each background building
+      const TOWERS = [
+        [0, 95, 150],
+        [85, 70, 200],
+        [150, 105, 130],
+        [250, 85, 175],
+        [330, 95, 140],
+        [420, 105, 210],
+        [520, 75, 155],
+        [590, 140, 180],
+      ];
+      function Scene({ hit, cast, fresh, home }) {
+        // Draws whoever is currently standing in slot k
+        const slot = (k) => {
+          const ch = charOf(k, cast[k].gen);
+          return (
+            <Person
+              key={k}
+              x={SLOT_X[k]}
+              scale={SLOT_SCALE[k]}
+              name={ch.name}
+              c={ch}
+              hit={hit === ch.name}
+              dead={cast[k].dead}
+              fresh={fresh === k}
             />
+          );
+        };
+        return (
+          <svg viewBox="0 0 720 320" preserveAspectRatio="xMidYMax slice">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="var(--sky1)" />
+                <stop offset="1" stopColor="var(--sky2)" />
+              </linearGradient>
+            </defs>
+            <rect
+              x="-200"
+              y="-200"
+              width="1120"
+              height="520"
+              fill="url(#sky)"
+            />
+            {home === "street" && (
+              <g>
+                {/* buildings with windows (some lit) */}
+                {TOWERS.map(([x, w, h], i) => (
+                  <g key={i}>
+                    <rect
+                      x={x}
+                      y={GROUND - h}
+                      width={w}
+                      height={h}
+                      fill="var(--ink)"
+                      opacity={i % 2 ? 0.1 : 0.16}
+                    />
+                    {Array.from({ length: Math.floor(h / 28) }).flatMap(
+                      (_, r) =>
+                        Array.from({ length: Math.floor(w / 22) }).map(
+                          (_, c) => {
+                            const lit = (i * 7 + r * 3 + c) % 5 === 0;
+                            return (
+                              <rect
+                                key={r + "-" + c}
+                                x={x + 8 + c * 22}
+                                y={GROUND - h + 10 + r * 28}
+                                width="10"
+                                height="14"
+                                fill={lit ? "var(--amber)" : "var(--ink)"}
+                                opacity={lit ? 0.6 : 0.08}
+                              />
+                            );
+                          },
+                        ),
+                    )}
+                  </g>
+                ))}
+                {/* ground and curb */}
+                <rect
+                  x="-200"
+                  y={GROUND}
+                  width="1120"
+                  height="120"
+                  fill="var(--ink)"
+                  opacity="0.14"
+                />
+                <rect
+                  x="-200"
+                  y={GROUND}
+                  width="1120"
+                  height="4"
+                  fill="var(--ink)"
+                  opacity="0.2"
+                />
+                {/* street lamp with a pool of light */}
+                <polygon
+                  points="285,112 235,270 335,270"
+                  fill="var(--amber)"
+                  opacity="0.09"
+                />
+                <rect
+                  x="283"
+                  y="108"
+                  width="5"
+                  height="162"
+                  fill="var(--mute)"
+                />
+                <circle
+                  cx="285"
+                  cy="104"
+                  r="44"
+                  fill="var(--amber)"
+                  opacity="0.16"
+                />
+                <circle cx="285" cy="104" r="9" fill="var(--amber)" />
+              </g>
+            )}
+            {/* Stage 2 scene: a small room with a bed, shelf, window and a bare bulb */}
+            {home === "room" && (
+              <g>
+                <rect
+                  x="-200"
+                  y={GROUND}
+                  width="1120"
+                  height="120"
+                  fill="#8a6a4a"
+                  opacity="0.5"
+                />
+                <rect
+                  x="-200"
+                  y={GROUND - 6}
+                  width="1120"
+                  height="6"
+                  fill="var(--ink)"
+                  opacity="0.18"
+                />
+                <rect
+                  x="560"
+                  y="50"
+                  width="110"
+                  height="120"
+                  rx="4"
+                  fill="var(--sky1)"
+                />
+                <circle
+                  cx="640"
+                  cy="85"
+                  r="14"
+                  fill="var(--amber)"
+                  opacity="0.7"
+                />
+                <path
+                  d="M615 50V170M560 110H670"
+                  stroke="var(--mute)"
+                  strokeWidth="4"
+                />
+                <rect
+                  x="560"
+                  y="50"
+                  width="110"
+                  height="120"
+                  rx="4"
+                  fill="none"
+                  stroke="var(--mute)"
+                  strokeWidth="5"
+                />
+                <rect
+                  x="20"
+                  y="226"
+                  width="160"
+                  height="44"
+                  rx="4"
+                  fill="#6b4f36"
+                />
+                <rect
+                  x="24"
+                  y="206"
+                  width="152"
+                  height="26"
+                  rx="8"
+                  fill="var(--blue)"
+                  opacity="0.85"
+                />
+                <rect
+                  x="30"
+                  y="198"
+                  width="44"
+                  height="14"
+                  rx="7"
+                  fill="#f2efe6"
+                />
+                <rect x="400" y="110" width="110" height="6" fill="#6b4f36" />
+                {[
+                  "var(--red)",
+                  "var(--blue)",
+                  "var(--amber)",
+                  "#3f9a5b",
+                  "var(--mute)",
+                ].map((c, i) => (
+                  <rect
+                    key={i}
+                    x={406 + i * 18}
+                    y={86 + (i % 2) * 5}
+                    width="12"
+                    height={24 - (i % 2) * 5}
+                    fill={c}
+                  />
+                ))}
+                <line
+                  x1="360"
+                  y1="0"
+                  x2="360"
+                  y2="36"
+                  stroke="var(--mute)"
+                  strokeWidth="2"
+                />
+                <circle
+                  cx="360"
+                  cy="44"
+                  r="46"
+                  fill="var(--amber)"
+                  opacity="0.12"
+                />
+                <circle cx="360" cy="44" r="8" fill="var(--amber)" />
+              </g>
+            )}
+            {/* Stage 3 scene: an apartment with a sofa, skyline window, floor lamp, picture frames, plant and rug */}
+            {home === "apartment" && (
+              <g>
+                <rect
+                  x="-200"
+                  y={GROUND}
+                  width="1120"
+                  height="120"
+                  fill="#a38362"
+                  opacity="0.5"
+                />
+                <rect
+                  x="-200"
+                  y={GROUND - 6}
+                  width="1120"
+                  height="6"
+                  fill="var(--ink)"
+                  opacity="0.18"
+                />
+                <ellipse
+                  cx="360"
+                  cy="290"
+                  rx="250"
+                  ry="20"
+                  fill="var(--blue)"
+                  opacity="0.25"
+                />
+                <rect
+                  x="470"
+                  y="40"
+                  width="200"
+                  height="140"
+                  rx="4"
+                  fill="var(--sky1)"
+                />
+                {[
+                  [485, 22, 70],
+                  [510, 18, 95],
+                  [532, 26, 60],
+                  [562, 20, 85],
+                  [586, 24, 65],
+                  [614, 18, 90],
+                  [636, 24, 75],
+                ].map(([x, w, h]) => (
+                  <rect
+                    key={x}
+                    x={x}
+                    y={180 - h}
+                    width={w}
+                    height={h}
+                    fill="var(--ink)"
+                    opacity="0.25"
+                  />
+                ))}
+                <path
+                  d="M570 40V180M470 110H670"
+                  stroke="var(--mute)"
+                  strokeWidth="3"
+                />
+                <rect
+                  x="470"
+                  y="40"
+                  width="200"
+                  height="140"
+                  rx="4"
+                  fill="none"
+                  stroke="var(--mute)"
+                  strokeWidth="5"
+                />
+                <rect
+                  x="14"
+                  y="205"
+                  width="20"
+                  height="65"
+                  rx="8"
+                  fill="#7a4a5a"
+                />
+                <rect
+                  x="30"
+                  y="190"
+                  width="190"
+                  height="50"
+                  rx="10"
+                  fill="#7a4a5a"
+                />
+                <rect
+                  x="30"
+                  y="225"
+                  width="200"
+                  height="45"
+                  rx="10"
+                  fill="#8c5668"
+                />
+                <rect
+                  x="216"
+                  y="205"
+                  width="20"
+                  height="65"
+                  rx="8"
+                  fill="#7a4a5a"
+                />
+                <rect
+                  x="300"
+                  y="64"
+                  width="50"
+                  height="40"
+                  fill="none"
+                  stroke="var(--mute)"
+                  strokeWidth="3"
+                />
+                <rect
+                  x="368"
+                  y="76"
+                  width="36"
+                  height="52"
+                  fill="none"
+                  stroke="var(--mute)"
+                  strokeWidth="3"
+                />
+                <rect
+                  x="250"
+                  y="130"
+                  width="3"
+                  height="140"
+                  fill="var(--mute)"
+                />
+                <polygon
+                  points="240,130 263,130 256,100 247,100"
+                  fill="var(--amber)"
+                  opacity="0.85"
+                />
+                <circle
+                  cx="251"
+                  cy="110"
+                  r="40"
+                  fill="var(--amber)"
+                  opacity="0.1"
+                />
+                <rect
+                  x="690"
+                  y="238"
+                  width="26"
+                  height="32"
+                  rx="3"
+                  fill="#8a5a3a"
+                />
+                <ellipse cx="697" cy="226" rx="9" ry="18" fill="#3f9a5b" />
+                <ellipse cx="709" cy="224" rx="9" ry="18" fill="#2f7a47" />
+              </g>
+            )}
+            {/* your blanket on the ground */}
             <rect
               className="blanket"
-              x="132"
-              y="114"
-              width="40"
-              height="11"
-              rx="4"
+              x="298"
+              y="256"
+              width="54"
+              height="14"
+              rx="6"
               fill="var(--blue)"
             />
-            {/* Sam: baseball cap */}
-            <Person
-              x={40}
-              name="Sam"
-              hit={hit === "Sam"}
-              dead={dead.includes("Sam")}
-              body="var(--blue)"
-              front={
-                <g>
-                  <path d="M-11 84A11 11 0 0 1 11 84Z" fill="#555" />
-                  <rect
-                    x="2"
-                    y="82"
-                    width="16"
-                    height="3"
-                    rx="1.5"
-                    fill="#555"
-                  />
-                </g>
-              }
+            {/* the button, sitting on the ground beside you */}
+            <ellipse
+              cx="435"
+              cy="269"
+              rx="24"
+              ry="5"
+              fill="#000"
+              opacity="0.25"
             />
-            {/* Mom: long hair */}
-            <Person
-              x={105}
-              name="Mom"
-              hit={hit === "Mom"}
-              dead={dead.includes("Mom")}
-              body="#c0607f"
-              back={<ellipse cx="0" cy="93" rx="13" ry="17" fill="#6b3a4f" />}
+            <rect
+              x="414"
+              y="252"
+              width="42"
+              height="16"
+              rx="6"
+              fill="#7a1f16"
             />
-            {/* YOU: bigger, orange beanie, and an arrow above your head */}
+            <ellipse cx="435" cy="252" rx="19" ry="8" fill="var(--red)" />
+            {[0, 1].map(slot)}
             <Person
-              x={180}
+              x={YOU_X}
               name="YOU"
-              bold
+              you
               scale={1.15}
               hit={hit === "you"}
-              body="var(--ink)"
-              front={
-                <g>
-                  <path d="M-11 84A11 11 0 0 1 11 84Z" fill="var(--amber)" />
-                  <circle cx="0" cy="72" r="3" fill="var(--amber)" />
-                  <polygon points="-6,54 6,54 0,64" fill="var(--amber)" />
-                </g>
-              }
+              c={YOU}
             />
-            {/* Dad: glasses */}
-            <Person
-              x={255}
-              name="Dad"
-              hit={hit === "Dad"}
-              dead={dead.includes("Dad")}
-              body="#4a6fa5"
-              front={
-                <g fill="none" stroke="#222" strokeWidth="1.5">
-                  <circle cx="-4" cy="85" r="3.5" />
-                  <circle cx="4" cy="85" r="3.5" />
-                  <line x1="-0.5" y1="85" x2="0.5" y2="85" />
-                </g>
-              }
-            />
-            {/* Lily: small, with pigtails */}
-            <Person
-              x={318}
-              name="Lily"
-              scale={0.75}
-              hit={hit === "Lily"}
-              dead={dead.includes("Lily")}
-              body="#e0a43a"
-              back={
-                <g fill="#7a4a1e">
-                  <circle cx="-13" cy="90" r="4.5" />
-                  <circle cx="13" cy="90" r="4.5" />
-                </g>
-              }
-            />
-            {/* Effects: money drop, siren lights, and the sign */}
+            {[2, 3].map(slot)}
+            {/* effects: money drop, siren lights, and the sign */}
             <rect
               className="bill"
-              x="169"
-              y="34"
-              width="22"
-              height="12"
+              x="345"
+              y="52"
+              width="30"
+              height="16"
               rx="2"
               fill="#3f9a5b"
             />
             <g className="siren">
-              <circle cx="20" cy="16" r="8" fill="var(--red)" />
-              <circle cx="38" cy="16" r="8" fill="var(--blue)" />
+              <circle cx="40" cy="40" r="13" fill="var(--red)" />
+              <circle cx="72" cy="40" r="13" fill="var(--blue)" />
             </g>
             <g className="sign-box">
               <rect
-                x="110"
-                y="4"
-                width="140"
-                height="22"
-                rx="4"
+                x="250"
+                y="18"
+                width="220"
+                height="34"
+                rx="6"
                 fill="var(--bg)"
               />
               <text
-                x="180"
-                y="19"
+                x="360"
+                y="41"
                 textAnchor="middle"
-                fontSize="10"
+                fontSize="16"
                 fill="var(--amber)"
               >
                 bad things add up
@@ -776,6 +2057,13 @@
               <span>Full Utilitarian</span>
             </div>
             <p>{r.why}</p>
+            {g.screen === "play" && (
+              <p className="small">
+                {r.c < 50
+                  ? "Under 50: the very worst things can now happen."
+                  : "50 or above: the very worst things are held back."}
+              </p>
+            )}
             <p className="small">Thanks for playing</p>
           </div>
         );
@@ -786,20 +2074,22 @@
         const [g, setG] = useState(START);
         const [showScale, setShowScale] = useState(true);
 
-        // Timers: hunger slowly drops, and at 0 hunger your health drains (1 per 0.5 seconds)
+        // Timers: hunger drops, starving drains health, and the clock recharges the button and schedules choices.
+        // Everything pauses while a choice card (g.enc) is open.
         useEffect(() => {
           if (g.screen !== "play") return;
+          const live = (s) => s.screen === "play" && !s.enc;
           const hunger = setInterval(
             () =>
               setG((s) =>
-                s.screen !== "play" ? s : { ...s, fed: Math.max(0, s.fed - 1) },
+                live(s) ? { ...s, fed: Math.max(0, s.fed - 1) } : s,
               ),
-            HUNGER_TICK,
+            STAGES[g.stage].hunger,
           );
           const starve = setInterval(
             () =>
               setG((s) => {
-                if (s.screen !== "play" || s.fed > 0) return s;
+                if (!live(s) || s.fed > 0) return s;
                 const hp = s.hp - 1;
                 return hp <= 0
                   ? { ...s, hp: 0, screen: "end", end: "starved" }
@@ -807,54 +2097,189 @@
               }),
             STARVE_TICK,
           );
+          const clock = setInterval(
+            () =>
+              setG((s) => {
+                if (!live(s)) return s;
+                const time = s.time + 1;
+                const cool = Math.max(0, s.cool - 1);
+                // A choice card appears every ENC_EVERY seconds of play
+                const enc =
+                  time % ENC_EVERY === 0
+                    ? ENCOUNTERS[s.encN % ENCOUNTERS.length]
+                    : null;
+                return {
+                  ...s,
+                  time,
+                  cool,
+                  enc,
+                  encN: enc ? s.encN + 1 : s.encN,
+                };
+              }),
+            1000,
+          );
           return () => {
             clearInterval(hunger);
             clearInterval(starve);
+            clearInterval(clock);
           };
-        }, [g.screen]);
+        }, [g.screen, g.stage]);
+
+        // When someone dies they stay grayed out for a moment, then a new person steps into their spot
+        useEffect(() => {
+          if (g.screen !== "play" || !g.cast.some((c) => c.dead)) return;
+          const t = setTimeout(
+            () =>
+              setG((s) => {
+                if (s.screen !== "play") return s;
+                let fresh = null;
+                const arrivals = [];
+                const cast = s.cast.map((c, k) => {
+                  if (!c.dead) return c;
+                  fresh = k;
+                  const gen = c.gen + 1;
+                  arrivals.push({
+                    id: "a" + s.log.length + k,
+                    kind: "other",
+                    label: "A new face",
+                    text: charOf(k, gen).name + " steps in to help the family.",
+                  });
+                  return { gen, dead: false };
+                });
+                return { ...s, cast, fresh, log: [...arrivals, ...s.log] };
+              }),
+            REPLACE_DELAY,
+          );
+          return () => clearTimeout(t);
+        }, [g.cast, g.screen]);
 
         // Pressing the button: +$100, play the next event, apply damage only if it lands on YOU
         function press() {
           setG((s) => {
-            if (s.screen !== "play") return s;
-            // Skip events about people who have already died
-            let j = s.i;
-            while (s.dead.includes(EVENTS[j % EVENTS.length].who)) j++;
-            const ev = EVENTS[j % EVENTS.length];
-            const dmg =
-              ev.who === "you" ? DAMAGE + Math.floor(j / EVENTS.length) * 5 : 0;
+            if (s.screen !== "play" || s.enc || s.cool > 0) return s;
+            // Skip events about people who have died, or "any" events if nobody is alive
+            const alive = s.cast
+              .map((c, k) => (c.dead ? -1 : k))
+              .filter((k) => k >= 0);
+            // Your ethics score if you press now. The worst events only happen when it is under 50.
+            const ethics = rate({
+              ...s,
+              n: s.n + 1,
+              full: s.full + (s.fed >= 70 ? 1 : 0),
+            }).c;
+            // Deaths wait until you have pressed at least 3 times
+            const blocked = (e) =>
+              (e.dies && s.n < 3) ||
+              (e.worst && ethics >= 50) ||
+              (e.who === "any" ? alive.length === 0 : s.dead.includes(e.who));
+            // Pick a random event you have not seen yet (when all are seen, start over)
+            const ok = (k) => !blocked(EVENTS[k]);
+            let seen = s.seen;
+            let pool = EVENTS.map((e, k) => k).filter(
+              (k) => ok(k) && !seen.includes(k),
+            );
+            if (pool.length === 0) {
+              seen = [];
+              pool = EVENTS.map((e, k) => k).filter(ok);
+            }
+            const j = pool[Math.floor(Math.random() * pool.length)];
+            const ev = EVENTS[j];
+            // Work out who the event is about ("any" picks a random living person)
+            let slot = -1;
+            let who = ev.who;
+            if (ev.who === "any") {
+              slot = alive[Math.floor(Math.random() * alive.length)];
+              who = charOf(slot, s.cast[slot].gen).name;
+            } else if (ev.who !== "you" && ev.who !== "unk") {
+              slot = s.cast.findIndex(
+                (c, k) => charOf(k, c.gen).name === ev.who,
+              );
+            }
+            const text = ev.text.replace("{name}", who);
+            const dmg = ev.who === "you" ? DAMAGE + Math.floor(s.n / 8) * 4 : 0; // hits get harder the more you press
             const kind =
               ev.who === "you" ? "you" : ev.who === "unk" ? "unk" : "other";
+            const cast =
+              ev.dies && slot >= 0
+                ? s.cast.map((c, k) => (k === slot ? { ...c, dead: true } : c))
+                : s.cast;
             const next = {
               ...s,
               n: s.n + 1,
-              cash: s.cash + 10000,
+              cash: s.cash + STAGES[s.stage].payout,
               fed: Math.max(0, s.fed - 8),
               full: s.full + (s.fed >= 70 ? 1 : 0),
-              i: j + 1,
-              dead: ev.dies ? [...s.dead, ev.who] : s.dead,
+              seen: [...seen, j],
+              dead: ev.dies ? [...s.dead, who] : s.dead,
+              cast,
+              fresh: null,
+              cool: COOLDOWN,
               hp: s.hp - dmg,
               key: s.key + 1,
               anim: ev.anim || "",
-              hit: ev.who,
+              hit: who,
               c: { ...s.c, [kind]: s.c[kind] + 1 },
+              log: [{ id: s.n, kind, who, text, dmg, died: ev.dies }, ...s.log],
+            };
+            // Instant death is one of the worst things, so it only happens under 50 too
+            if (ethics < 50 && Math.random() < DEATH_CHANCE)
+              return { ...next, hp: 0, screen: "end", end: "instant" };
+            if (next.hp <= 0)
+              return { ...next, hp: 0, screen: "end", end: "hp" };
+            return settle(next);
+          });
+        }
+
+        // Donating: costs money, raises your ethics score
+        function donate() {
+          setG((s) =>
+            s.screen !== "play" || s.enc || s.cash < STAGES[s.stage].donate
+              ? s
+              : {
+                  ...s,
+                  cash: s.cash - STAGES[s.stage].donate,
+                  donated: s.donated + STAGES[s.stage].donate,
+                  karma: s.karma + DONATE_KARMA,
+                  log: [
+                    {
+                      id: "d" + s.log.length,
+                      kind: "other",
+                      label: "You donated",
+                      text:
+                        "You give $" +
+                        dollars(STAGES[s.stage].donate) +
+                        " to a local shelter. Somewhere, a line gets a little shorter.",
+                    },
+                    ...s.log,
+                  ],
+                },
+          );
+        }
+
+        // Picking an option on a choice card
+        function choose(opt) {
+          setG((s) => {
+            if (!s.enc) return s;
+            const hp = Math.min(100, s.hp + (opt.hp || 0));
+            const next = {
+              ...s,
+              enc: null,
+              cash: s.cash + (opt.cash || 0),
+              fed: Math.max(0, Math.min(100, s.fed + (opt.fed || 0))),
+              hp,
+              karma: s.karma + (opt.karma || 0),
               log: [
                 {
-                  id: s.n,
-                  kind,
-                  who: ev.who,
-                  text: ev.text,
-                  dmg,
-                  died: ev.dies,
+                  id: "e" + s.log.length,
+                  kind: "other",
+                  label: "Your choice",
+                  text: opt.result,
                 },
                 ...s.log,
               ],
             };
-            if (Math.random() < DEATH_CHANCE)
-              return { ...next, hp: 0, screen: "end", end: "instant" };
-            if (next.hp <= 0)
-              return { ...next, hp: 0, screen: "end", end: "hp" };
-            return next;
+            if (hp <= 0) return { ...next, hp: 0, screen: "end", end: "hp" };
+            return settle(next);
           });
         }
 
@@ -877,7 +2302,7 @@
         /* --- Intro screen --- */
         if (g.screen === "intro")
           return (
-            <main>
+            <main className="narrow">
               <h1>The Button</h1>
               <p>
                 You are homeless and struggling, with only 3 cents in your
@@ -892,6 +2317,13 @@
                 whose money it is. Do you press the button, and if so, how many
                 times?
               </p>
+              <p className="small">
+                Your goal: climb out of homelessness in three stages. First a
+                room ($1,000), then your own apartment ($5,000 more), and
+                finally a house ($10,000 more). The button needs 3 seconds to
+                recharge after each press, and the more you steal, the more it
+                pays.
+              </p>
               <button className="btn" onClick={start}>
                 Begin
               </button>
@@ -902,13 +2334,14 @@
         if (g.screen === "end") {
           const [title, msg] = ending(g);
           return (
-            <main>
+            <main className="narrow">
               <h1>{title}</h1>
               <p>{msg}</p>
               <p className="small">
                 Bad things that happened to you: {g.c.you}. to the people close
                 to you: {g.c.other}. Unknown: {g.c.unk}. Meals bought: {g.eaten}
-                . Loved ones lost: {g.dead.length}.
+                . Loved ones lost: {g.dead.length}. Donated: $
+                {(g.donated / 100).toFixed(0)}.
               </p>
               <Scale g={g} />
               <button className="btn" onClick={start}>
@@ -918,9 +2351,22 @@
           );
         }
 
-        /* --- Play screen --- */
+        /* --- Play screen: stats on top, the scene and controls on the left, scale and log on the right --- */
+        const untilChoice = ENC_EVERY - (g.time % ENC_EVERY);
         return (
-          <main>
+          <main className="wide">
+            {/* The three stages: highlight the one you are working on */}
+            <div className="stages">
+              {STAGES.map((st, i) => (
+                <div
+                  key={st.name}
+                  className={i === g.stage ? "on" : i < g.stage ? "done" : ""}
+                >
+                  {i < g.stage ? "✓ " : ""}Stage {i + 1}: {st.name} ($
+                  {dollars(st.goal)})
+                </div>
+              ))}
+            </div>
             <div className="stats">
               <div className="stat">
                 Cash<b>${(g.cash / 100).toFixed(2)}</b>
@@ -940,58 +2386,148 @@
               <div className="stat">
                 Presses<b>{g.n}</b>
               </div>
+              <div className="stat">
+                Goal: {STAGES[g.stage].name} (${dollars(STAGES[g.stage].goal)})
+                <b>
+                  {Math.min(
+                    100,
+                    Math.floor((g.cash / STAGES[g.stage].goal) * 100),
+                  )}
+                  %
+                </b>
+                <div className="bar">
+                  <i
+                    style={{
+                      width:
+                        Math.min(100, (g.cash / STAGES[g.stage].goal) * 100) +
+                        "%",
+                    }}
+                  />
+                </div>
+              </div>
+              {/* Countdown to the next moral choice so players know when one is coming */}
+              <div className="stat">
+                {g.enc ? "Choice open" : "Next choice in"}
+                <b>{g.enc ? "now" : untilChoice + "s"}</b>
+                <div className="bar">
+                  <i
+                    style={{
+                      width:
+                        (g.enc
+                          ? 100
+                          : ((g.time % ENC_EVERY) / ENC_EVERY) * 100) + "%",
+                    }}
+                  />
+                </div>
+              </div>
             </div>
-            {/* key={g.key} restarts the animations on every press */}
-            <div className={"stage p " + g.anim} key={g.key}>
-              <Scene hit={g.hit} dead={g.dead} />
+            <p className="small">
+              Every {ENC_EVERY} seconds a moral choice appears: help someone or
+              look away. Each choice can change your cash, health, hunger and
+              ethics score.
+            </p>
+            <div className="play">
+              <section>
+                {/* key={g.key} restarts the animations on every press */}
+                <div className={"stage p " + g.anim} key={g.key}>
+                  <Scene
+                    hit={g.hit}
+                    cast={g.cast}
+                    fresh={g.fresh}
+                    home={STAGES[g.stage].home}
+                  />
+                </div>
+                {g.dead.length > 0 && (
+                  <p className="small">In memory: {g.dead.join(", ")}</p>
+                )}
+                {/* A choice card: the clock pauses until you pick an option */}
+                {g.enc && (
+                  <div className="enc">
+                    <h3>A choice</h3>
+                    <p>{g.enc.text}</p>
+                    {g.enc.opts.map((o) => (
+                      <button
+                        key={o.label}
+                        className="btn"
+                        disabled={g.cash + (o.cash || 0) < 0}
+                        onClick={() => choose(o)}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <h2 className="what">
+                  You are homeless and struggling, with only 3 cents in your
+                  wallet. One morning, you wake up with a sign that reads "Press
+                  this button to steal ${dollars(STAGES[g.stage].payout)}, but
+                  something bad will happen." Do you press the button?
+                </h2>
+                <div className="circles">
+                  <button
+                    className="big"
+                    onClick={press}
+                    disabled={!!g.enc || g.cool > 0}
+                  >
+                    {g.cool > 0 ? "RECHARGING " + g.cool : "PRESS"}
+                  </button>
+                  <button
+                    className="big walk"
+                    onClick={walk}
+                    disabled={!!g.enc}
+                  >
+                    WALK AWAY
+                  </button>
+                </div>
+                <div className="actions">
+                  <button
+                    className="btn"
+                    onClick={eat}
+                    disabled={g.cash < MEAL_COST || g.fed >= 100 || !!g.enc}
+                  >
+                    Buy a meal ($8)
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={donate}
+                    disabled={g.cash < STAGES[g.stage].donate || !!g.enc}
+                  >
+                    Donate ${dollars(STAGES[g.stage].donate)}
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => setShowScale(!showScale)}
+                  >
+                    {showScale ? "Hide" : "Show"} ethics scale
+                  </button>
+                </div>
+                {g.fed === 0 && (
+                  <p className="small">
+                    You are starving: you lose 1 health every half second.
+                  </p>
+                )}
+              </section>
+              <aside>
+                {showScale && <Scale g={g} />}
+                <ul className="log">
+                  {g.log.map((l) => (
+                    <li key={l.id} className={l.kind}>
+                      <small>
+                        {l.label
+                          ? l.label
+                          : l.kind === "you"
+                            ? "Landed on you"
+                            : l.kind === "unk"
+                              ? "Unknown"
+                              : (l.died ? "Died: " : "Landed on ") + l.who}
+                      </small>
+                      {l.text}
+                      {l.dmg ? " (−" + l.dmg + " health)" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </aside>
             </div>
-            <h2 className="what">
-              You are homeless and struggling, with only 3 cents in your wallet.
-              One morning, you wake up with a sign that reads "Press this button
-              to steal $100, but something bad will happen." Do you press the
-              button?
-            </h2>
-            <div className="circles">
-              <button className="big" onClick={press}>
-                PRESS
-              </button>
-              <button className="big walk" onClick={walk}>
-                WALK AWAY
-              </button>
-            </div>
-            <div>
-              <button
-                className="btn"
-                onClick={eat}
-                disabled={g.cash < MEAL_COST || g.fed >= 100}
-              >
-                Buy a meal ($8)
-              </button>
-              <button className="btn" onClick={() => setShowScale(!showScale)}>
-                {showScale ? "Hide" : "Show"} ethics scale
-              </button>
-            </div>
-            {g.fed === 0 && (
-              <p className="small">
-                You are starving: you lose 1 health every half second.
-              </p>
-            )}
-            {showScale && <Scale g={g} />}
-            <ul className="log">
-              {g.log.map((l) => (
-                <li key={l.id} className={l.kind}>
-                  <small>
-                    {l.kind === "you"
-                      ? "Landed on you"
-                      : l.kind === "unk"
-                        ? "Unknown"
-                        : (l.died ? "Died: " : "Landed on ") + l.who}
-                  </small>
-                  {l.text}
-                  {l.dmg ? " (−" + l.dmg + " health)" : ""}
-                </li>
-              ))}
-            </ul>
           </main>
         );
       }
