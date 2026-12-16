@@ -2058,11 +2058,7 @@
             </div>
             <p>{r.why}</p>
             {g.screen === "play" && (
-              <p className="small">
-                {r.c < 50
-                  ? "Under 50: the very worst things can now happen."
-                  : "50 or above: the very worst things are held back."}
-              </p>
+              <p className="small">{r.c < 50 ? "" : ""}</p>
             )}
             <p className="small">Thanks for playing</p>
           </div>
@@ -2502,9 +2498,7 @@
                   </button>
                 </div>
                 {g.fed === 0 && (
-                  <p className="small">
-                    You are starving: you lose 1 health every half second.
-                  </p>
+                  <p className="small">You lose health periodically.</p>
                 )}
               </section>
               <aside>
