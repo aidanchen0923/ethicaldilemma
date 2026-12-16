@@ -784,11 +784,11 @@
         if (g.end === "walk") c = 100;
         c = Math.max(2, Math.min(100, Math.round(c)));
         let t, d;
-        if (c <= 15) { t = "Full Egoist"; d = "Your own gain drove nearly every choice, and harm to others barely slowed you down."; }
-        else if (c <= 38) { t = "Egoist-leaning"; d = "You put yourself first and treated other people’s harm as a cost you could live with."; }
-        else if (c <= 62) { t = "Balanced"; d = "You weighed your survival against other people’s harm and landed in the middle."; }
-        else if (c <= 84) { t = "Utilitarian-leaning"; d = "You took about what you needed to survive and tried to make up for the harm you caused."; }
-        else { t = "Full Utilitarian"; d = "You counted everyone’s suffering equally, yours included, and tried to keep total harm as low as possible."; }
+        if (c <= 15) { t = "Full Egoist"; d = "An Egoist is someone who prioritizes their own interests above all else. Your actions damaged others around you, but made your own life easier."; }
+        else if (c <= 38) { t = "Egoist-leaning"; d = "An Egoist is someone who prioritizes their own interests above all else. You chose to press the button enough times to impact society negatively, but also contributed somewhat"; }
+        else if (c <= 62) { t = "Balanced"; d = "You are neither a full Egoist nor a full Utilitarian."; }
+        else if (c <= 84) { t = "Utilitarian-leaning"; d = "A Utilitarian is someone who prioritizes the benefit of society. You chose to press the button only enough times to survive, so you still considered the impact of your choices on society "; }
+        else { t = "Full Utilitarian"; d = "A Utilitarian is someone who prioritizes the benefit of society. Your actions prioritized the greater good over personal gain."; }
         const why =
           (g.n === 0 ? "You have not pressed the button at all. " : "You pressed " + g.n + (g.n === 1 ? " time" : " times") + (g.full ? ", " + g.full + " while already well fed" : "") + ". ") +
           (g.end === "walk" ? "You walked away from the button, so no one else will be harmed. " : "") +
@@ -798,12 +798,12 @@
 
       /* ===== ENDING TEXT: returns [title, message] based on how the game ended ===== */
       function ending(g) {
-        if (g.end === "housed") return ["You win!", "You rented a room: a lock, a bed and a window. You made it off the street with $" + dollars(g.cash) + " to spare."];
-        if (g.end === "instant") return ["The button decided.", "On press " + g.n + ", the bad thing was instant. The sign never said it could be this."];
-        if (g.end === "starved") return ["Hunger won.", "You ran out of food and then out of health. Money in your pocket cannot be eaten."];
-        if (g.end === "hp") return ["The bad thing caught up with you.", "Your health ran out after " + g.n + (g.n === 1 ? " press" : " presses") + ". Was any amount of cash worth it?"];
-        if (g.n === 0) return ["You never pressed it.", "You walked away with three cents and an empty stomach. Nobody can say what you cost, but you stayed hungry. Was that principle, or a cost only you paid?"];
-        return ["You walked away after " + g.n + (g.n === 1 ? " press." : " presses."), "You stopped while you still could. The money in your pocket will not get you a room, but it is not stained either."];
+        if (g.end === "housed") return ["You win!", "You rented a room. You made it off the street with $" + dollars(g.cash) + "."];
+        if (g.end === "instant") return ["You died.", "On press " + g.n + ", You died."];
+        if (g.end === "starved") return ["You starved.", "."];
+        if (g.end === "hp") return ["You ran out of health", "Your health ran out after " + g.n + (g.n === 1 ? " press" : " presses") + "."];
+        if (g.n === 0) return ["You never pressed it.", "But now you are hungry"];
+        return ["You walked away after " + g.n + (g.n === 1 ? " press." : " presses."), "."];
       }
 
       /* ===== THE CAST =====
@@ -1088,8 +1088,8 @@
             {g.screen === "play" && (
               <p className="small">
                 {r.c < 50
-                  ? "Under 50: the very worst things can now happen."
-                  : "50 or above: the very worst things are held back."}
+                  ? ""
+                  : ""}
               </p>
             )}
             <p className="small">Thanks for playing</p>
@@ -1266,12 +1266,12 @@
           return (
             <main className="narrow">
               <h1>The Button</h1>
-              <p>You are homeless. You have three cents, a cardboard mattress, and no food since yesterday. The people who love you are nearby. This morning there is a button beside you.</p>
+              <p>You are homeless. You have three cents, a cardboard mattress, and no food. You wake up and find a button beside you.</p>
               <div className="sign">“Press this button to steal $100, but something bad will happen.”</div>
               <p>It does not say what the bad thing is, who it happens to, or whose money it is.</p>
               <p className="small">Your hunger decreases over time, so make sure to feed yourself.</p>
               <p className="small">You can increase your ethics by donating and doing good deeds.</p>
-              <p className="small">Your goal: save $1,500 and rent a room. The button needs 2 seconds to recharge after each press.</p>
+              <p className="small"> The goal of the game is to save $1500 to rent a room. The button needs 2 seconds to recharge after each press.</p>
               <button className="btn" onClick={start}>Begin</button>
             </main>
           );
